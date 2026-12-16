@@ -414,6 +414,13 @@ annot <- aip_annotate %>%
   ) %>%
   dplyr::select(Protein_ID, gene_id, Source, geneid, accession, entry_name, gene_name,Hit.description, GO.terms)
 head(annot)
+
+duplicated(annot$ProteinID) #all have unique ProteinIDs
+length(annot$Protein_ID)
+length(aip_annotate$Protein_ID)
+
+!anyDuplicated(annot$geneid)
+length(unique(annot$geneid[duplicated(annot$geneid)])) #some protein calls are annotaed with duplicate gene IDs
 ```
 
 
@@ -456,7 +463,6 @@ deg_set_multi_v_abs_21dpi<-make_deg_table(res_aip_21dpi_ISOABC_shrunk,'Multi_vs_
 
 ###3.5.3 DEG tables for analyses
 ```{r combine deg tables}
-
 #all DEGs
 deg_names <- ls(pattern = "^deg_set")
 deg_list <- mget(deg_names) #put dataframes into list 
@@ -464,13 +470,14 @@ deg_list <- deg_list[!sapply(deg_list, is.null)]# Drop any NULLs
 deg_list <- deg_list[sapply(deg_list, nrow) > 0] # Drop any with 0 rows
 combined_deg <- bind_rows(deg_list, .id = "source")
 combined_deg
-
+```
+```{r combined deg tables of select contrasts}
 #DEGs of interest across treatments, not FASW vs. ABS
 degs_of_interest<-combined_deg %>% 
                   filter(!comp=="FASW_vs_ABS")
 dim(degs_of_interest)
 length(unique(degs_of_interest$Protein_ID))
-
+length(degs_of_interest$Protein_ID) #nr total proteins DEG not FASW vs. ABS
 
 #degs in FASW vs. ABS
 abs_fasw_degs <- combined_deg %>%
@@ -481,19 +488,24 @@ abs_fasw_degs <- combined_deg %>%
 degs_of_interest.ex<-degs_of_interest %>%
   anti_join(abs_fasw_degs, by = c("Protein_ID", "timepoint"))
 dim(degs_of_interest.ex)
+degs_of_interest.ex
 ```
 
 ```{r}
-#nr of unique proteins
-length(unique(degs_of_interest.ex$Protein_ID))
+#nr of unique proteins removing those regulated in ABS vs. FASW treamtent 
+length(unique(degs_of_interest.ex$Protein_ID)) #nr of unique DEGs without the FASW vs. ABS genes 
+length(degs_of_interest.ex$Protein_ID) #nr of DEGs without the FASW vs. ABS genes 
 ```
+
 ```{r}
 #duplicated
 dups<-degs_of_interest.ex[duplicated(degs_of_interest.ex$Protein_ID),] %>% arrange(Protein_ID)
 dups
 dups$geneid
+dups$Protein_ID
 length(unique(dups$Protein_ID))
 ```
+
 ```{r}
 degs_of_interest.ex.1dpi<-degs_of_interest.ex %>% filter(timepoint=='1dpi') %>% arrange(Protein_ID)
 length(unique(degs_of_interest.ex.1dpi$Protein_ID))
@@ -507,28 +519,46 @@ length(unique(degs_of_interest.ex.1dpi$Protein_ID))
 write.csv(degs_of_interest.ex,file.path(path.out,'genes_of_interest.csv'))
 ```
 
+
 ```{r}
 #set gene categories & assign
+#new catgorization based on EHH
 category_keywords<-list(
-  "Adhesion" = c('Fat3','Nos7524_1372','CDCP2'),
-  "Cell cycle" = c('RAB36','ssx2ip-a','TTC28'),
-  "Sensory/neuronal" = c('SYT1','Chrna3','BB4'),
-  "DNA repair" = c('DPOM_ASCIM','wrn'),
-  "Immunity" = c('Fam26f','nlrc5','PRPX_HORVU', 'CPAMD8',"WP_011192704.1","OIT3"),
-  "Ion channel" = c('SLC38A6'),
-  "Oxylipin signaling" = c('trp-1','TRPC6'),
-  "Metabolism" =c("CYP3A24","hyuA","ca2"),
-  "Oxidative stress"=c("TP53I3","Hao1","CYBB","mocos"),
-  "Sulfur metabolism"=c("TST"),
-  "Lipid metabolism" =c("hsd17b12","PLA2G4A"),
-  "Signaling" = c("SCOP1","Plch2","PRKX","Vwde"),
-  "Transcription regulation" = c('Elk1','ZNF510','ANKRD12','KLF8','NKX1-1'),
-  "Transport"=c('CUBN'),
-  "Transposable element" = c('LIN1_NYCCO','POL','pol',"X-element"),
-  "Growth regulation" = c("RERG","fgfr1a","Ptchd3","HMCN1"),
-  "Signaling/defense" = c("Flt3","MIB1")
-)
+  ## cell cycle proliferation 
+      "signaling - cell cycle" = c('Fat3',"KLF8"), #fat3=hippo pathway
+      "signaling - growth & differentiation" = c("NKX1-1","fgfr1a","Vwde","MIB1","PRKX","NOTCH3"), 
+      "cell cycle" = c("v1g218586", "TTC28", "ZNF510","wrn"),
+        
+  ## Calcium signaling 
+    "GPCR Ca2+ signaling" = c("BB4","SCOP1","v1g206787"),
+    "TRP channels" = c("TRPC6","trp-1"),
+    "Other Ca2+ singaling" = c("PLA2G4A","Plch2","Flt3"), 
+    "Ca2+ channels" = c("Chrna3","Fam26f"),
+    
+  ## Vesicular transport
+  "Vesicular transport" = c("SYT1","RAB36"), #add geneID AIPGENE14740 to list
+     
+  ##Nutrient Transport/ Metabolism 
+      "Metabolism / Nutrient transport" = c("Hao1","CDCP2","mocos","CUBN","hsd17b12","SLC38A6"),
 
+  ## Extracellular matrix, cell-cell junction
+    "Extracellular matrix" = c("HMCN1","ssx2ip-a"),
+  
+    ## other functions
+  "Adhesion" = c('Nos7524_1372'),
+  "DNA repair" = c('DPOM_ASCIM'),
+  "Immunity" = c('nlrc5','PRPX_HORVU','CPAMD8',"WP_011192704.1","OIT3"),
+  "Metabolism" =c("CYP3A24","hyuA","ca2"),
+  "Sulfur metabolism"=c("TST"),
+  "Oxidative stress" = c("TP53I3","CYBB"),
+  "Transcription regulation" = c('Elk1','ANKRD12',"RERG"),
+  "Transport"=c("Ptchd3"),
+  "Transposable element" = c('LIN1_NYCCO','POL','pol',"X-element")
+)
+```
+
+
+```{r}
 #1 turn list into look up table
 keyword_df <- stack(category_keywords) %>%
   transmute(key = toupper(values),          # case-insensitive matching
@@ -539,40 +569,69 @@ keyword_df
 # 2. Assign categories (exact match on gene_name, then entry_name, then geneid)
 lookup <- function(x) keyword_df$category[match(toupper(x), keyword_df$key)]
 
+# manual assignments for IDs with no gene name
+manual_assign <- c("AIPGENE14740" = "Vesicular transport")
+
 deg <- degs_of_interest.ex %>%
   mutate(category = coalesce(lookup(gene_name),
                              lookup(entry_name),
                              lookup(geneid),
-                             "Unassigned"))
+                             "Unassigned"),
+         category = if_else(Protein_ID %in% names(manual_assign),
+                            unname(manual_assign[Protein_ID]),
+                            category))
+deg[deg$Protein_ID=="AIPGENE14740",'geneid']<-'AIPGENE14740' #add gene name for plotting purpoases 
+
 
 # 3. Check the results
 table(deg$category)
+deg %>% filter(geneid %in% names(manual_assign))   # confirm the override
 
 #things not matching
 setdiff(keyword_df$key,
         toupper(c(deg$gene_name, deg$entry_name, deg$geneid)))
 ```
+
+
+
 ```{r}
 cat_base <- c(
-  "Adhesion"                 = "#1F77B4",  # blue
-  "Cell cycle"               = "#FF7F0E",  # orange
-  "Sensory/neuronal"         = "#9467BD",  # purple
+  ## cell cycle / proliferation (oranges)
+  "cell cycle"                           = "#E6550D",  # dark orange
+  "signaling - cell cycle"               = "#FD8D3C",  # orange
+  "signaling - growth & differentiation" = "#FDD0A2",  # pale orange
+
+  ## Ca2+ signaling (purples)
+  "GPCR Ca2+ signaling"   = "#54278F",  # deep purple
+  "TRP channels"          = "#807DBA",  # medium purple
+  "Ca2+ channels"         = "#9E9AC8",  # lavender
+  "Other Ca2+ singaling"  = "#CBC9E2",  # pale lavender
+
+  ## vesicular transport
+  "Vesicular transport"   = "#17BECF",  # cyan
+
+  ## metabolism / nutrient transport (greens)
+  "Metabolism / Nutrient transport" = "#A1D99B",  # light green
+  "Metabolism"                      = "#238B45",  # green
+  "Sulfur metabolism"               = "#637939",  # moss green
+
+  ## ECM / adhesion (blues)
+  "Extracellular matrix"  = "#9ECAE1",  # light blue
+  "Adhesion"              = "#1F77B4",  # blue
+
+  ## other functions
   "DNA repair"               = "#8C564B",  # brown
   "Immunity"                 = "#D62728",  # red
-  "Signaling/defense"        = "#FF9896",  # salmon (between immunity + signaling)
-  "Ion channel"              = "#17BECF",  # cyan
-  "Oxylipin signaling"       = "#BCBD22",  # olive
-  "Metabolism"               = "#2CA02C",  # green
-  "Lipid metabolism"         = "#98DF8A",  # light green
-  "Sulfur metabolism"        = "#637939",  # dark moss green
   "Oxidative stress"         = "#7B4173",  # plum
-  "Signaling"                = "#E377C2",  # pink
-  "Growth regulation"        = "#AEC7E8",  # light blue
-  "Transcription regulation" = "#393B79",  # navy
+  "Transcription regulation" = "#E377C2",  # pink
   "Transport"                = "#525252",  # dark grey
-  "Transposable element"     = "#E6AB02",  # gold
-  "Unknown"               = "grey90"
+  "Transposable element"     = "#FFED6F",  # gold
+  "Unassigned"               = "grey90"
 )
+
+# sanity check: should both return character(0)
+setdiff(unique(deg$category), names(cat_base))
+setdiff(names(cat_base), unique(deg$category))
 ```
 
 
@@ -756,9 +815,9 @@ p_heat_1dpi <- pheatmap(mat_z,
 
 grid::grid.newpage(); grid::grid.draw(p_heat_1dpi$gtable)
 
-pdf(file.path(path.out, "annotated_heatmap_1dpi.pdf"), width = 8, height = 8)
-grid::grid.draw(p_heat_1dpi$gtable)
-dev.off()
+#pdf(file.path(path.out, "annotated_heatmap_1dpi.pdf"), width = 8, height = 8)
+#grid::grid.draw(p_heat_1dpi$gtable)
+#dev.off()
 ```
 
 #### 21 dpi
@@ -834,171 +893,413 @@ grid::grid.draw(p_heat_1dpi$gtable)
 dev.off()
 ```
 
-###3.6.4 Gene expression rel to ABS
+
+###3.6.3 Plot normalized expression of DEGs
 
 ```{r get count data}
-# Get count data
-
-#get counts
-ds_sf<- estimateSizeFactors(ds)
+# normalized counts
+ds_sf       <- estimateSizeFactors(ds)
 norm_counts <- counts(ds_sf, normalized = TRUE)
 
-#subset genes that have abs(log2foldchange >1)
-deg.lcfc2<-deg %>% filter(abs(log2FoldChange) > 1)
+# DEGs with |L2FC| > 1 (kept for downstream use)
+deg.lcfc2 <- deg %>% filter(abs(log2FoldChange) > 1)
+
+# all DEGs of interest regardless of L2FC
+deg_ids  <- unique(deg$Protein_ID)   # 93 genes
+norm_sub <- norm_counts[rownames(norm_counts) %in% paste0(deg_ids, "_gene"), , drop = FALSE]
+dim(norm_sub); length(deg_ids)
 ```
 
-```{r}
-#get all DEGs of interest regardless of L2FC and subset count data
-deg_ids <- deg %>% pull(Protein_ID) %>% unique() #93 genes in total 
-norm_sub <- norm_counts[rownames(norm_counts) %in% paste0(deg_ids,"_gene"), , drop = FALSE] #subsets count data here 
-dim(norm_sub);length(deg_ids)
-```
+```{r build expression table}
+trt_levels <- c("ABS", "FASW", "multi", "Labrenzia", "Ruegeria", "Vibrio")
 
-```{r}
-#get metadata
 sample_meta <- as.data.frame(colData(ds_sf)) %>%
-  mutate(sample = rownames(colData(ds_sf))) %>%
+  rownames_to_column("sample") %>%
   dplyr::select(sample, treatment, timepoint)
 
-#get means and se for each gene
+# one row per Protein_ID (keeps genes with NA geneid)
+gene_labels <- deg %>%
+  distinct(Protein_ID, .keep_all = TRUE) %>%
+  transmute(Protein_ID = paste0(Protein_ID, "_gene"), geneid, category)
+
 expr_df <- as.data.frame(norm_sub) %>%
   rownames_to_column("Protein_ID") %>%
   pivot_longer(-Protein_ID, names_to = "sample", values_to = "norm_expr") %>%
-  left_join(sample_meta, by = "sample") %>% 
-  group_by(Protein_ID, treatment, timepoint) %>% 
-  summarize(
-    mean_avg = mean(norm_expr),
-    se       = sd(norm_expr) / sqrt(n()),
-    sample_size = n(),
-    .groups = "drop"
-  )
-expr_df
-```
-
-```{r}
-# pull ABS mean per gene x timepoint as the baseline 
-abs_means <- expr_df %>%
-  filter(treatment == "ABS") %>%
-  dplyr::select(Protein_ID, timepoint, abs_mean = mean_avg)
-
-# compute relative mean + relative SE
-expr_rel_df <- expr_df %>%
-  left_join(abs_means, by = c("Protein_ID", "timepoint")) %>%
-  mutate(
-    rel_mean = mean_avg / abs_mean,
-    rel_se   = se / abs_mean
-  )
-
-# check for zero/near-zero ABS baselines -- these will produce Inf/NaN
-expr_rel_df %>% filter(is.infinite(rel_mean) | is.nan(rel_mean))
-
-expr_rel_df
-```
-
-```{r}
-# add gene categories
-gene_labels <- deg %>%
-  dplyr::select(geneid, category, Protein_ID) %>%
-  distinct(geneid, .keep_all = TRUE) %>% 
-  mutate(Protein_ID = paste0(Protein_ID,"_gene"))
-
-expr_rel_plot <- expr_rel_df %>%
+  left_join(sample_meta, by = "sample") %>%
   left_join(gene_labels, by = "Protein_ID") %>%
-  mutate(treatment = factor(treatment, levels = c("ABS", setdiff(unique(treatment), "ABS"))))  %>% 
-  mutate(gene_label  = if_else(is.na(geneid), Protein_ID, geneid))
+  mutate(
+    category   = if_else(is.na(category) | category == "NA", "unassigned", category),
+    gene_label = if_else(is.na(geneid)   | geneid   == "NA", Protein_ID, geneid),
+    treatment  = factor(treatment, levels = trt_levels)
+  )
+
+# mean and SE per gene x treatment x timepoint
+if (!"unassigned" %in% names(cat_base)) cat_base <- c(cat_base, unassigned = "grey50")
+
+plot_df <- expr_df %>%
+  group_by(Protein_ID, gene_label, category, treatment, timepoint) %>%
+  summarize(mean_expr = mean(norm_expr),
+            se        = sd(norm_expr) / sqrt(n()),
+            n         = n(),
+            .groups   = "drop") %>%
+  mutate(category = factor(category, levels = names(cat_base)))
+
+# checks: all should be 0
+sum(is.na(plot_df$category)); sum(is.na(plot_df$gene_label)); sum(is.na(plot_df$treatment))
 ```
 
-Plot below for each timepoint
+```{r palettes}
+shade_ramp <- function(base, n) colorRampPalette(c("white", base, "black"))(n + 4)[3:(n + 2)]
+shape_set  <- c(16, 17, 15, 18, 8, 4, 3, 0, 1, 2, 5, 6)
 
-```{r} 
-#refine the plot
-
-## 2. Shades within each category: light -> base -> dark (skipping pure white/black)
-shade_ramp <- function(base, n) {
-  colorRampPalette(c("white", base, "black"))(n + 4)[3:(n + 2)]
-}
-
-expr_rel_plot <- expr_rel_plot %>%
-  mutate(treatment = factor(treatment,
-                             levels = c("ABS", "FASW", "multi", "Labrenzia", "Ruegeria", "Vibrio")))
-
-gene_pal <- expr_rel_plot %>%
-  distinct(category, geneid) %>%
-  mutate(category = factor(category, levels = names(cat_base))) %>%
-  arrange(category, geneid) %>%
+gene_pal <- plot_df %>%
+  distinct(category, gene_label) %>%
+  arrange(category, gene_label) %>%
   group_by(category) %>%
   mutate(color = shade_ramp(cat_base[as.character(category[1])], n()),
-         shape = rep(c(16, 17, 15, 18, 8, 4, 3, 0, 1, 2, 5, 6), length.out = n())) %>%
+         shape = rep(shape_set, length.out = n())) %>%
   ungroup()
 
-gene_colors <- setNames(gene_pal$color, gene_pal$geneid)
-gene_shapes <- setNames(gene_pal$shape, gene_pal$geneid)
+gene_colors <- setNames(gene_pal$color, gene_pal$gene_label)
+gene_shapes <- setNames(gene_pal$shape, gene_pal$gene_label)
+
+any(duplicated(gene_pal$gene_label))   # should be FALSE
 ```
 
+```{r plot function}
+plot_deg_means <- function(tp) {
+  ggplot(filter(plot_df, timepoint == tp),
+         aes(treatment, mean_expr, group = Protein_ID,
+             color = gene_label, shape = gene_label)) +
+    geom_errorbar(aes(ymin = mean_expr - se, ymax = mean_expr + se),
+                  width = 0.2, linewidth = 0.5, position = position_dodge(0.5)) +
+    geom_point(size = 2.5, position = position_dodge(0.5)) +
+    scale_color_manual(values = gene_colors, breaks = gene_pal$gene_label, name = "Gene") +
+    scale_shape_manual(values = gene_shapes, breaks = gene_pal$gene_label, name = "Gene") +
+    facet_wrap(~ category, scales = "free_y", ncol = 4) +
+    labs(x = NULL,
+         y = "Mean normalized expression (\u00b1 SE)",
+         title = paste("Mean normalized expression of DEGs \u2014", tp)) +
+    theme_bw(base_size = 11) +
+    theme(strip.text  = element_text(face = "bold", size = 9),
+          axis.text.x = element_text(angle = 45, hjust = 1),
+          legend.text = element_text(size = 8)) +
+    guides(color = guide_legend(ncol = 2))
+}
+```
+
+####3.6.4.1 Mean and SE of DEGs at 1 DPI
+
 ```{r}
-## 3. Plot
-library(ggnewscale)
+p_1dpi <- plot_deg_means("1dpi")
+p_1dpi
+ggsave(file.path(path.out, "DEG_cat_expression_plots_1dpi.svg"), p_1dpi, height = 10, width = 12)
+```
+
+####3.6.4.1 Mean and SE of DEGs at 21 DPI
+
+```{r}
+p_21dpi <- plot_deg_means("21dpi")
+p_21dpi
+ggsave(file.path(path.out, "DEG_cat_expression_plots_21dpi.svg"), p_21dpi, height = 10, width = 12)
+```
+
+####3.6.4.2 Average and SE of select DEGs at 1 DPI 
+
+```{r}
+#plot normalized gene expression of genes of interest
 
 tp<-"1dpi"
+plot_cats<-c("cell cycle","signaling - cell cycle","signaling - growth & differentiation","GPCR Ca2+ signaling" ,"Ca2+ channels","Other Ca2+ singaling","TRP channels")  
 
-plot_df <- expr_rel_plot %>%
-  mutate(category = factor(category, levels = names(cat_base)))
+genes_of_interest<-c("v1g206787", "trp-1","TRPC6","SCOP1","Fat3","BB4","TTC28","KLF8",      "NKX1-1","ZNF510","Chrna3","Vwde","wrn","fgfr1a","v1g218586","PLA2G4A","Plch2", "Flt3")
+
+
+plot_df <- expr_df_plot %>%
+  filter(geneid %in% genes_of_interest)
+
 
 dodge <- position_dodge(width = 0.5)
 cats  <- as.character(unique(gene_pal$category))   # categories present, in keyword order
 
-p_rel_1 <- ggplot(plot_df  %>% filter(timepoint == tp) %>% filter(!category=='NA'), #removes NA category 
-                  aes(x = treatment, y = rel_mean, group = Protein_ID,
-                      color = geneid, shape = geneid)) +
-  geom_hline(yintercept = 1, linetype = "dashed", color = "grey60", linewidth = 0.4) +
-  geom_errorbar(aes(ymin = rel_mean - rel_se, ymax = rel_mean + rel_se),
-                width = 0.2, linewidth = 0.5, position = dodge) +
-  geom_point(size = 2.5, position = dodge) +
-  scale_color_manual(values = gene_colors, breaks = gene_pal$geneid, name = "Gene") +
-  scale_shape_manual(values = gene_shapes, breaks = gene_pal$geneid, name = "Gene") +
-  facet_wrap(~ factor(category, levels = names(cat_base)), scales = "free_y", ncol = 4) +
-  labs(x = NULL, y = "Expression relative to ABS (mean \u00b1 SE)",
-       title = paste("DEG expression relative to ABS \u2014", tp)) +
+p_rel_1_cell_cycle <- ggplot(plot_df  %>% filter(timepoint == tp) %>% filter(!category=='NA'), #removes NA category 
+                  aes(x = treatment, y = norm_expr, group = Protein_ID,
+                      fill = geneid)) +
+  geom_point(size = 2,shape = 21, color="black") +
+  scale_fill_manual(values = gene_colors, breaks = gene_pal$geneid, name = "Gene") +
+  #facet_wrap(geneid~ factor(category, levels = names(cat_base)), scales = "free_y") +
+  facet_wrap(category ~ geneid, scales = "free_y") +
+  labs(x = NULL, y = "Expression (normalized gene count)",
+       title = paste("DEG expression", tp)) +
   theme_bw(base_size = 11) +
   theme(strip.text = element_text(face = "bold", size = 9),
         axis.text.x = element_text(angle = 45, hjust = 1),
         legend.position = "right",
         legend.text = element_text(size = 8)) +
-  guides(color = guide_legend(ncol = 2))
-
-p_rel_1
-ggsave(file.path(path.out,'DEG_cat_expression_plots_1dpi.svg'),height = 8, width=10)
+  theme(legend.position="none")
+p_rel_1_cell_cycle
+#ggsave(file.path(path.out,'DEG_cell_cycle_and_Cagenes_NormExpressoin.svg'),height = 8, width=10)
 ```
 
 
 
-```{r}
-##  Plot
-tp<-"21dpi"
+#-----> old code below here  -->
 
-p_rel_21 <- ggplot(plot_df  %>% filter(timepoint == tp) %>% filter(!category=='NA'), #removes NA category 
-                  aes(x = treatment, y = rel_mean, group = Protein_ID,
-                      color = geneid, shape = geneid)) +
-  geom_hline(yintercept = 1, linetype = "dashed", color = "grey60", linewidth = 0.4) +
-  geom_errorbar(aes(ymin = rel_mean - rel_se, ymax = rel_mean + rel_se),
-                width = 0.2, linewidth = 0.5, position = dodge) +
-  geom_point(size = 2.5, position = dodge) +
-  scale_color_manual(values = gene_colors, breaks = gene_pal$geneid, name = "Gene") +
-  scale_shape_manual(values = gene_shapes, breaks = gene_pal$geneid, name = "Gene") +
-  facet_wrap(~ factor(category, levels = names(cat_base)), scales = "free_y", ncol = 4) +
-  labs(x = NULL, y = "Expression relative to ABS (mean \u00b1 SE)",
-       title = paste("DEG expression relative to ABS \u2014", tp)) +
-  theme_bw(base_size = 11) +
-  theme(strip.text = element_text(face = "bold", size = 9),
-        axis.text.x = element_text(angle = 45, hjust = 1),
-        legend.position = "right",
-        legend.text = element_text(size = 8)) +
-  guides(color = guide_legend(ncol = 2))
 
-p_rel_21
+<!-- ###3.6.4 Gene expression rel to ABS -->
 
-ggsave(file.path(path.out,'DEG_cat_expression_plots_21dpi.svg'),height = 8, width=10)
-```
+<!-- ```{r get count data} -->
+<!-- # Get count data -->
+
+<!-- #get counts -->
+<!-- ds_sf<- estimateSizeFactors(ds) -->
+<!-- norm_counts <- counts(ds_sf, normalized = TRUE) -->
+
+<!-- #subset genes that have abs(log2foldchange >1) -->
+<!-- deg.lcfc2<-deg %>% filter(abs(log2FoldChange) > 1) -->
+<!-- ``` -->
+
+<!-- ```{r} -->
+<!-- #get all DEGs of interest regardless of L2FC and subset count data -->
+<!-- deg_ids <- deg %>% pull(Protein_ID) %>% unique() #93 genes in total  -->
+<!-- norm_sub <- norm_counts[rownames(norm_counts) %in% paste0(deg_ids,"_gene"), , drop = FALSE] #subsets count data here  -->
+<!-- dim(norm_sub);length(deg_ids) -->
+<!-- ``` -->
+
+<!-- ```{r} -->
+<!-- #get metadata -->
+<!-- sample_meta <- as.data.frame(colData(ds_sf)) %>% -->
+<!--   mutate(sample = rownames(colData(ds_sf))) %>% -->
+<!--   dplyr::select(sample, treatment, timepoint) -->
+
+<!-- #get means and se for each gene -->
+<!-- expr_df <- as.data.frame(norm_sub) %>% -->
+<!--   rownames_to_column("Protein_ID") %>% -->
+<!--   pivot_longer(-Protein_ID, names_to = "sample", values_to = "norm_expr") %>% -->
+<!--   left_join(sample_meta, by = "sample") %>%  -->
+<!--   group_by(Protein_ID, treatment, timepoint) %>%  -->
+<!--   summarize( -->
+<!--     mean_avg = mean(norm_expr), -->
+<!--     se       = sd(norm_expr) / sqrt(n()), -->
+<!--     sample_size = n(), -->
+<!--     .groups = "drop" -->
+<!--   ) -->
+<!-- expr_df -->
+<!-- ``` -->
+
+<!-- ```{r} -->
+<!-- # pull ABS mean per gene x timepoint as the baseline  -->
+<!-- abs_means <- expr_df %>% -->
+<!--   filter(treatment == "ABS") %>% -->
+<!--   dplyr::select(Protein_ID, timepoint, abs_mean = mean_avg) -->
+
+<!-- # compute relative mean + relative SE -->
+<!-- expr_rel_df <- expr_df %>% -->
+<!--   left_join(abs_means, by = c("Protein_ID", "timepoint")) %>% -->
+<!--   mutate( -->
+<!--     rel_mean = mean_avg / abs_mean, -->
+<!--     rel_se   = se / abs_mean -->
+<!--   ) -->
+
+<!-- # check for zero/near-zero ABS baselines -- these will produce Inf/NaN -->
+<!-- expr_rel_df %>% filter(is.infinite(rel_mean) | is.nan(rel_mean)) -->
+
+<!-- expr_rel_df -->
+<!-- ``` -->
+
+<!-- ```{r} -->
+<!-- # add gene categories -->
+<!-- gene_labels <- deg %>% -->
+<!--   dplyr::select(geneid, category, Protein_ID) %>% -->
+<!--   distinct(geneid, .keep_all = TRUE) %>%  -->
+<!--   mutate(Protein_ID = paste0(Protein_ID,"_gene")) -->
+
+<!-- expr_rel_plot <- expr_rel_df %>% -->
+<!--   left_join(gene_labels, by = "Protein_ID") %>% -->
+<!--   mutate(treatment = factor(treatment, levels = c("ABS", setdiff(unique(treatment), "ABS"))))  %>%  -->
+<!--   mutate(gene_label  = if_else(is.na(geneid), Protein_ID, geneid)) -->
+
+<!-- expr_df<-expr_df %>% -->
+<!--   left_join(gene_labels, by = "Protein_ID") %>% -->
+<!--   mutate(treatment = factor(treatment, levels = c("ABS", setdiff(unique(treatment), "ABS"))))  %>%  -->
+<!--   mutate(gene_label  = if_else(is.na(geneid), Protein_ID, geneid)) -->
+<!-- ``` -->
+
+<!-- Plot below for each timepoint -->
+
+<!-- ```{r}  -->
+<!-- #refine the plot -->
+
+<!-- ## 2. Shades within each category: light -> base -> dark (skipping pure white/black) -->
+<!-- shade_ramp <- function(base, n) { -->
+<!--   colorRampPalette(c("white", base, "black"))(n + 4)[3:(n + 2)] -->
+<!-- } -->
+
+<!-- expr_rel_plot <- expr_rel_plot %>% -->
+<!--   mutate(treatment = factor(treatment, -->
+<!--                              levels = c("ABS", "FASW", "multi", "Labrenzia", "Ruegeria", "Vibrio"))) -->
+
+<!-- gene_pal <- expr_rel_plot %>% -->
+<!--   distinct(category, geneid) %>% -->
+<!--   mutate(category = factor(category, levels = names(cat_base))) %>% -->
+<!--   arrange(category, geneid) %>% -->
+<!--   group_by(category) %>% -->
+<!--   mutate(color = shade_ramp(cat_base[as.character(category[1])], n()), -->
+<!--          shape = rep(c(16, 17, 15, 18, 8, 4, 3, 0, 1, 2, 5, 6), length.out = n())) %>% -->
+<!--   ungroup() -->
+
+<!-- gene_colors <- setNames(gene_pal$color, gene_pal$geneid) -->
+<!-- gene_shapes <- setNames(gene_pal$shape, gene_pal$geneid) -->
+<!-- ``` -->
+
+<!-- ```{r} -->
+<!-- ## 3. Plot -->
+<!-- library(ggnewscale) -->
+
+<!-- tp<-"1dpi" -->
+
+<!-- plot_df <- expr_rel_plot %>% -->
+<!--   mutate(category = factor(category, levels = names(cat_base))) -->
+
+<!-- dodge <- position_dodge(width = 0.5) -->
+<!-- cats  <- as.character(unique(gene_pal$category))   # categories present, in keyword order -->
+
+<!-- p_rel_1 <- ggplot(plot_df  %>% filter(timepoint == tp) %>% filter(!category=='NA'), #removes NA category  -->
+<!--                   aes(x = treatment, y = rel_mean, group = Protein_ID, -->
+<!--                       color = geneid, shape = geneid)) + -->
+<!--   geom_hline(yintercept = 1, linetype = "dashed", color = "grey60", linewidth = 0.4) + -->
+<!--   geom_errorbar(aes(ymin = rel_mean - rel_se, ymax = rel_mean + rel_se), -->
+<!--                 width = 0.2, linewidth = 0.5, position = dodge) + -->
+<!--   geom_point(size = 2.5, position = dodge) + -->
+<!--   scale_color_manual(values = gene_colors, breaks = gene_pal$geneid, name = "Gene") + -->
+<!--   scale_shape_manual(values = gene_shapes, breaks = gene_pal$geneid, name = "Gene") + -->
+<!--   facet_wrap(~ factor(category, levels = names(cat_base)), scales = "free_y", ncol = 4) + -->
+<!--   labs(x = NULL, y = "Expression relative to ABS (mean \u00b1 SE)", -->
+<!--        title = paste("DEG expression relative to ABS \u2014", tp)) + -->
+<!--   theme_bw(base_size = 11) + -->
+<!--   theme(strip.text = element_text(face = "bold", size = 9), -->
+<!--         axis.text.x = element_text(angle = 45, hjust = 1), -->
+<!--         legend.position = "right", -->
+<!--         legend.text = element_text(size = 8)) + -->
+<!--   guides(color = guide_legend(ncol = 2)) -->
+
+<!-- p_rel_1 -->
+<!-- ggsave(file.path(path.out,'DEG_cat_expression_plots_1dpi.svg'),height = 8, width=10) -->
+<!-- ``` -->
+
+
+
+<!-- ```{r} -->
+<!-- ##  Plot -->
+<!-- tp<-"21dpi" -->
+
+<!-- p_rel_21 <- ggplot(plot_df  %>% filter(timepoint == tp) %>% filter(!category=='NA'), #removes NA category  -->
+<!--                   aes(x = treatment, y = rel_mean, group = Protein_ID, -->
+<!--                       color = geneid, shape = geneid)) + -->
+<!--   geom_hline(yintercept = 1, linetype = "dashed", color = "grey60", linewidth = 0.4) + -->
+<!--   geom_errorbar(aes(ymin = rel_mean - rel_se, ymax = rel_mean + rel_se), -->
+<!--                 width = 0.2, linewidth = 0.5, position = dodge) + -->
+<!--   geom_point(size = 2.5, position = dodge) + -->
+<!--   scale_color_manual(values = gene_colors, breaks = gene_pal$geneid, name = "Gene") + -->
+<!--   scale_shape_manual(values = gene_shapes, breaks = gene_pal$geneid, name = "Gene") + -->
+<!--   facet_wrap(~ factor(category, levels = names(cat_base)), scales = "free_y", ncol = 4) + -->
+<!--   labs(x = NULL, y = "Expression relative to ABS (mean \u00b1 SE)", -->
+<!--        title = paste("DEG expression relative to ABS \u2014", tp)) + -->
+<!--   theme_bw(base_size = 11) + -->
+<!--   theme(strip.text = element_text(face = "bold", size = 9), -->
+<!--         axis.text.x = element_text(angle = 45, hjust = 1), -->
+<!--         legend.position = "right", -->
+<!--         legend.text = element_text(size = 8)) + -->
+<!--   guides(color = guide_legend(ncol = 2)) -->
+
+<!-- p_rel_21 -->
+
+<!-- ggsave(file.path(path.out,'DEG_cat_expression_plots_21dpi.svg'),height = 8, width=10) -->
+<!-- ``` -->
+
+<!-- ####3.6.4.1 Specific genes for MS -->
+
+<!-- ```{r} -->
+
+<!-- ## 3. Plot -->
+<!-- library(ggnewscale) -->
+
+<!-- tp<-"1dpi" -->
+<!-- plot_cats<-c("cell cycle","signaling - cell cycle","signaling - growth & differentiation","GPCR Ca2+ signaling" ,"Ca2+ channels","Other Ca2+ singaling","TRP channels")   -->
+
+<!-- plot_df <- expr_rel_plot %>% -->
+<!--   mutate(category = factor(category, levels = names(cat_base))) %>%  -->
+<!--   filter(category %in% plot_cats) -->
+
+
+<!-- dodge <- position_dodge(width = 0.5) -->
+<!-- cats  <- as.character(unique(gene_pal$category))   # categories present, in keyword order -->
+
+<!-- p_rel_1_cell_cycle <- ggplot(plot_df  %>% filter(timepoint == tp) %>% filter(!category=='NA'), #removes NA category  -->
+<!--                   aes(x = treatment, y = rel_mean, group = Protein_ID, -->
+<!--                       color = geneid, shape = geneid)) + -->
+<!--   geom_hline(yintercept = 1, linetype = "dashed", color = "grey60", linewidth = 0.4) + -->
+<!--   geom_errorbar(aes(ymin = rel_mean - rel_se, ymax = rel_mean + rel_se), -->
+<!--                 width = 0.75, linewidth = 0.5, position = dodge) + -->
+<!--   geom_point(size = 3, position = dodge,alpha=0.75) + -->
+<!--   scale_color_manual(values = gene_colors, breaks = gene_pal$geneid, name = "Gene") + -->
+<!--   scale_shape_manual(values = gene_shapes, breaks = gene_pal$geneid, name = "Gene") + -->
+<!--   facet_wrap(~ factor(category, levels = names(cat_base)), scales = "free_y", ncol = 3) + -->
+<!--   labs(x = NULL, y = "Expression relative to ABS (mean \u00b1 SE)", -->
+<!--        title = paste("DEG expression relative to ABS \u2014", tp)) + -->
+<!--   theme_bw(base_size = 11) + -->
+<!--   theme(strip.text = element_text(face = "bold", size = 9), -->
+<!--         axis.text.x = element_text(angle = 45, hjust = 1), -->
+<!--         legend.position = "right", -->
+<!--         legend.text = element_text(size = 8)) + -->
+<!--   guides(color = guide_legend(ncol = 2)) -->
+
+<!-- p_rel_1_cell_cycle -->
+<!-- ggsave(file.path(path.out,'DEG_cell_cycle_and_Cagenes.svg'),height = 6, width=10) -->
+<!-- ``` -->
+
+<!-- ```{r} -->
+
+<!-- #plot normalized gene expression  -->
+
+<!-- tp<-"1dpi" -->
+<!-- plot_cats<-c("cell cycle","signaling - cell cycle","signaling - growth & differentiation","GPCR Ca2+ signaling" ,"Ca2+ channels","Other Ca2+ singaling","TRP channels")   -->
+
+<!-- plot_df <- expr_df %>% -->
+<!--   mutate(category = factor(category, levels = names(cat_base))) %>%  -->
+<!--   filter(category %in% plot_cats) -->
+<!-- genes_of_interest<-unique(plot_df$geneid) -->
+
+
+<!-- dodge <- position_dodge(width = 0.5) -->
+<!-- cats  <- as.character(unique(gene_pal$category))   # categories present, in keyword order -->
+
+<!-- p_rel_1_cell_cycle <- ggplot(plot_df  %>% filter(timepoint == tp) %>% filter(!category=='NA'), #removes NA category  -->
+<!--                   aes(x = treatment, y = mean_avg, group = Protein_ID, -->
+<!--                       color = geneid, shape = geneid)) + -->
+<!--   geom_hline(yintercept = 1, linetype = "dashed", color = "grey60", linewidth = 0.4) + -->
+<!--   geom_errorbar(aes(ymin = mean_avg - se, ymax = mean_avg + se), -->
+<!--                 width = 0.75, linewidth = 0.5, position = dodge) + -->
+<!--   geom_point(size = 3, position = dodge,alpha=0.75) + -->
+<!--   scale_color_manual(values = gene_colors, breaks = gene_pal$geneid, name = "Gene") + -->
+<!--   scale_shape_manual(values = gene_shapes, breaks = gene_pal$geneid, name = "Gene") + -->
+<!--   #facet_wrap(geneid~ factor(category, levels = names(cat_base)), scales = "free_y") + -->
+<!--   facet_wrap(category ~ geneid, scales = "free_y") + -->
+<!--   labs(x = NULL, y = "Expression (normalized gene count)", -->
+<!--        title = paste("DEG expression", tp)) + -->
+<!--   theme_bw(base_size = 11) + -->
+<!--   theme(strip.text = element_text(face = "bold", size = 9), -->
+<!--         axis.text.x = element_text(angle = 45, hjust = 1), -->
+<!--         legend.position = "right", -->
+<!--         legend.text = element_text(size = 8)) + -->
+<!--   guides(color = guide_legend(ncol = 2)) -->
+
+<!-- p_rel_1_cell_cycle -->
+<!-- #ggsave(file.path(path.out,'DEG_cell_cycle_and_Cagenes_NormExpressoin.svg'),height = 10, width=10) -->
+<!-- ``` -->
+
+
+
 
 
 
